@@ -2,85 +2,181 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
-  <title>风险地图原型</title>
+  <title>风险地图原型（高德增强版）</title>
 
-  <!-- 高德地图 JS API -->
-  <script src="https://webapi.amap.com/maps?v=2.0&key=6cc95395714c17853c84b04eda2d0f88"></script>
+  <script src="https://webapi.amap.com/maps?v=2.0&key=6cc95395714c17853c84b04eda2d0f88&plugin=AMap.Scale,AMap.ToolBar"></script>
 
   <style>
-    html, body, #map {
+    html, body {
+      margin: 0;
+      height: 100%;
+      overflow: hidden;
+    }
+
+    #map {
       width: 100%;
       height: 100%;
-      margin: 0;
+    }
+
+    /* 左侧工具栏 */
+    .panel {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      background: white;
+      padding: 10px;
+      z-index: 999;
+      width: 160px;
+      font-size: 14px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.2);
+    }
+
+    button {
+      width: 100%;
+      margin: 5px 0;
+      padding: 6px;
+      cursor: pointer;
     }
   </style>
 </head>
 
 <body>
+
+<!-- 工具面板 -->
+<div class="panel">
+  <b>地图工具</b>
+
+  <button onclick="setNormal()">普通地图</button>
+  <button onclick="setSatellite()">卫星地图</button>
+
+  <hr>
+
+  <button onclick="toggleRisk()">风险点开关</button>
+  <button onclick="toggleMonitor()">监测点开关</button>
+
+  <hr>
+
+  <button onclick="startMeasure()">测距</button>
+  <button onclick="clearMeasure()">清除测距</button>
+</div>
+
 <div id="map"></div>
 
 <script>
-  /* ===============================
-     1. 初始化地图
-     =============================== */
-  var map = new AMap.Map('map', {
-    zoom: 13,
-    center: [121.565, 25.033], // 台北示例
-    mapStyle: 'amap://styles/normal'
+/* =====================
+   1. 初始化地图
+===================== */
+var map = new AMap.Map('map', {
+  zoom: 13,
+  center: [121.565, 25.033],
+  viewMode: '2D'
+});
+
+/* =====================
+   2. 底图切换
+===================== */
+function setNormal() {
+  map.setLayers([
+    new AMap.TileLayer()
+  ]);
+}
+
+function setSatellite() {
+  map.setLayers([
+    new AMap.TileLayer.Satellite(),
+    new AMap.TileLayer.RoadNet()
+  ]);
+}
+
+/* =====================
+   3. 风险点图层
+===================== */
+var riskMarkers = [
+  new AMap.Marker({ position: [121.56, 25.03], title: '风险点A' }),
+  new AMap.Marker({ position: [121.57, 25.04], title: '风险点B' })
+];
+
+var riskLayer = new AMap.OverlayGroup(riskMarkers);
+var riskVisible = true;
+map.add(riskLayer);
+
+function toggleRisk() {
+  if (riskVisible) {
+    map.remove(riskLayer);
+  } else {
+    map.add(riskLayer);
+  }
+  riskVisible = !riskVisible;
+}
+
+/* =====================
+   4. 监测点图层
+===================== */
+var monitorMarkers = [
+  new AMap.Marker({
+    position: [121.55, 25.02],
+    title: '监测点1',
+    icon: 'https://webapi.amap.com/theme/v1.3/markers/n/mark_b.png'
+  })
+];
+
+var monitorLayer = new AMap.OverlayGroup(monitorMarkers);
+var monitorVisible = false;
+
+function toggleMonitor() {
+  if (monitorVisible) {
+    map.remove(monitorLayer);
+  } else {
+    map.add(monitorLayer);
+  }
+  monitorVisible = !monitorVisible;
+}
+
+/* =====================
+   5. 测距工具
+===================== */
+var line, startPoint;
+var measuring = false;
+
+function startMeasure() {
+  measuring = true;
+  map.on('click', onMapClick);
+}
+
+function clearMeasure() {
+  if (line) {
+    map.remove(line);
+  }
+  measuring = false;
+  startPoint = null;
+  map.off('click', onMapClick);
+}
+
+function onMapClick(e) {
+  if (!measuring) return;
+
+  if (!startPoint) {
+    startPoint = e.lnglat;
+    return;
+  }
+
+  var endPoint = e.lnglat;
+
+  var distance = startPoint.distance(endPoint);
+
+  line = new AMap.Polyline({
+    path: [startPoint, endPoint],
+    strokeColor: 'red',
+    strokeWeight: 3
   });
 
-  /* ===============================
-     2. 风险点图层
-     =============================== */
-  var riskMarkers = [
-    new AMap.Marker({
-      position: [121.56, 25.03],
-      title: '风险点 A'
-    }),
-    new AMap.Marker({
-      position: [121.57, 25.04],
-      title: '风险点 B'
-    })
-  ];
+  map.add(line);
 
-  var riskLayer = new AMap.OverlayGroup(riskMarkers);
+  alert('距离：' + (distance / 1000).toFixed(2) + ' km');
 
-  /* ===============================
-     3. 监测点图层
-     =============================== */
-  var monitorMarkers = [
-    new AMap.Marker({
-      position: [121.55, 25.02],
-      title: '监测点 1',
-      icon: 'https://webapi.amap.com/theme/v1.3/markers/n/mark_b.png'
-    })
-  ];
-
-  var monitorLayer = new AMap.OverlayGroup(monitorMarkers);
-
-  /* ===============================
-     4. 暴露给 Axure 的接口（重点）
-     =============================== */
-  window.showRiskLayer = function () {
-    map.add(riskLayer);
-  };
-
-  window.hideRiskLayer = function () {
-    map.remove(riskLayer);
-  };
-
-  window.showMonitorLayer = function () {
-    map.add(monitorLayer);
-  };
-
-  window.hideMonitorLayer = function () {
-    map.remove(monitorLayer);
-  };
-
-  /* ===============================
-     5. 默认显示风险点（可选）
-     =============================== */
-  map.add(riskLayer);
+  startPoint = null;
+}
 </script>
+
 </body>
 </html>
